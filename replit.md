@@ -26,9 +26,12 @@ The application uses discord.js v14 for Discord API interaction. The bot relies 
 - **Gateway Intents**: Guilds, GuildMessages, and MessageContent intents for receiving and processing messages
 - **Interaction Components**: Button-based UI using Discord's ActionRowBuilder and ButtonBuilder for player choices
 - **Embed Messages**: Rich embeds (EmbedBuilder) for presenting story content and character information
-- **Message Commands**: Prefix-based commands (!) for core bot actions
+- **Slash Commands**: Modern Discord slash commands (/start, /stats, /inventory, /reset, /help) registered automatically on bot startup
+- **Private Threads**: Each player receives their own private thread when starting the game, enabling multiple concurrent players without interference
 
-This approach was chosen over slash commands to provide a simpler setup and more accessible command structure for casual players.
+**Multi-Player Support**: When a player uses /start, the bot creates a private thread (or public thread/channel reply as fallback if permissions are limited) for that player's individual session. All dialogue, choices, and interactions occur within the player's thread, preventing cross-contamination between different players' games. This architecture allows unlimited concurrent players on the same server.
+
+**Required Permissions**: Send Messages, Read Messages/View Channels, Use Slash Commands, Manage Threads (recommended for private threads; falls back to public threads or channel replies if unavailable).
 
 ### Player Data Management
 Player data is stored as individual JSON files in a local `gameData/` directory, with one file per Discord user ID. The system:
@@ -58,11 +61,13 @@ The skill check system provides player agency while maintaining uncertainty, cre
 ### Event-Driven Architecture
 The bot operates on Discord's event-driven model:
 
-- **messageCreate**: Processes text commands (!start, !stats, !inventory, !reset, !help)
-- **interactionCreate**: Handles button clicks for dialogue choices
-- **ready**: Initialization and bot status setting
+- **ready**: Initialization, bot status setting, and automatic slash command registration via Discord REST API
+- **interactionCreate**: Handles both slash commands (/start, /stats, /inventory, /reset, /help) and button clicks for dialogue choices
+- **Thread management**: Creates private threads per player on /start command with graceful fallbacks
 
-Player interactions trigger state changes persisted immediately to disk, ensuring progress is never lost.
+**Progress Tracking**: Player interactions trigger state changes persisted to disk after determining the final destination node (post skill-check resolution, post-combat resolution, or standard choice transitions). This ensures save files always align with the player's actual progress and prevents desynchronization between displayed choices and saved state.
+
+**Stale Interaction Handling**: Button interactions validate timestamps and defer updates to prevent "This interaction failed" errors when players attempt to use outdated choice buttons.
 
 ### Content Definition Pattern
 Story content is defined declaratively in the `encounters.js` file as a JavaScript object (dialogueNodes). Each node contains:
@@ -81,8 +86,9 @@ This pattern allows writers to add content without touching game logic code, sep
 
 ### Discord Bot Requirements
 - **Bot Token**: Stored as DISCORD_BOT_TOKEN in Replit Secrets
-- **Required Permissions**: Send Messages, Read Messages/View Channels, Use Slash Commands
-- **Required Intents**: Message Content Intent (required for reading command messages)
+- **Required Permissions**: Send Messages, Read Messages/View Channels, Use Slash Commands, Manage Threads (recommended)
+- **Required Intents**: Guilds, GuildMessages, MessageContent (required for command processing and thread creation)
+- **Slash Command Registration**: Commands are registered globally on bot startup via the Discord REST API; changes may take up to 1 hour to propagate across all servers
 
 ### Runtime Environment
 - **Node.js**: JavaScript runtime (requires >= 16.11.0 per discord.js)
