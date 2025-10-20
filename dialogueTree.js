@@ -162,8 +162,6 @@ class DialogueTree {
       resultMessages = resultMessages.concat(rewardMessages);
     }
 
-    playerManager.setProgress(player, nextNodeId);
-
     return {
       nextNodeId,
       messages: resultMessages.join('\n')
