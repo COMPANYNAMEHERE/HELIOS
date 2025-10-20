@@ -141,11 +141,18 @@ class DialogueTree {
       
       if (result.success) {
         resultMessages.push(`✅ **SUCCESS!**`);
+        if (choice.successNode) {
+          nextNodeId = choice.successNode;
+        }
       } else {
         resultMessages.push(`❌ **FAILURE!**`);
-        const failNode = this.getNode(nextNodeId);
-        if (failNode.type === 'skillCheck' && failNode.failureNode) {
-          nextNodeId = failNode.failureNode;
+        if (choice.failureNode) {
+          nextNodeId = choice.failureNode;
+        } else {
+          const failNode = this.getNode(nextNodeId);
+          if (failNode.type === 'skillCheck' && failNode.failureNode) {
+            nextNodeId = failNode.failureNode;
+          }
         }
       }
     }
@@ -164,6 +171,18 @@ class DialogueTree {
   }
 
   async handleCombat(player, node) {
+    if (!player.combat) {
+      player.combat = {};
+    }
+    
+    if (!player.combat[node.id]) {
+      player.combat[node.id] = {
+        enemyHealth: node.enemy.health,
+        enemyMaxHealth: node.enemy.health
+      };
+    }
+    
+    const combatState = player.combat[node.id];
     const enemy = node.enemy;
     const playerDamage = 10 + player.stats.combat * 2;
     const enemyDamage = enemy.damage;
@@ -178,17 +197,22 @@ class DialogueTree {
       result += `🎲 Your roll: ${playerRoll} vs Enemy: ${enemyRoll}\n`;
       result += `💥 You deal ${playerDamage} damage!\n`;
       
-      if (enemy.health <= playerDamage) {
+      combatState.enemyHealth -= playerDamage;
+      
+      if (combatState.enemyHealth <= 0) {
         result += `✅ **VICTORY!** The ${enemy.name} is defeated!\n`;
         this.processReward(player, { experience: 50, credits: 100 });
         result += `⭐ +50 XP | 💰 +100 credits`;
+        delete player.combat[node.id];
+        playerManager.savePlayer(player);
         return {
           success: true,
           message: result,
           nextNodeId: node.successNode
         };
       } else {
-        result += `The ${enemy.name} still stands...`;
+        result += `The ${enemy.name} has ${combatState.enemyHealth}/${combatState.enemyMaxHealth} HP remaining.`;
+        playerManager.savePlayer(player);
         return {
           success: false,
           message: result,
@@ -206,6 +230,7 @@ class DialogueTree {
         result += `💀 **DEFEATED!** You've been knocked out...\n`;
         player.stats.health = 50;
         player.stats.credits = Math.floor(player.stats.credits * 0.5);
+        delete player.combat[node.id];
         playerManager.savePlayer(player);
         return {
           success: false,
@@ -213,7 +238,9 @@ class DialogueTree {
           nextNodeId: node.failureNode || 'start'
         };
       } else {
-        result += `❤️ Your health: ${player.stats.health}/${player.stats.maxHealth}`;
+        result += `❤️ Your health: ${player.stats.health}/${player.stats.maxHealth}\n`;
+        result += `Enemy: ${combatState.enemyHealth}/${combatState.enemyMaxHealth} HP`;
+        playerManager.savePlayer(player);
         return {
           success: false,
           message: result,
