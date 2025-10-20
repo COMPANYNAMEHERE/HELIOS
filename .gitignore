@@ -1,0 +1,4 @@
+node_modules/
+gameData/
+.env
+*.log
