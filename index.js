@@ -1,3 +1,4 @@
+require('dotenv').config();
 const { Client, GatewayIntentBits, EmbedBuilder, ChannelType, REST, Routes } = require('discord.js');
 const playerManager = require('./playerManager');
 const dialogueTree = require('./dialogueTree');
@@ -41,15 +42,26 @@ client.once('ready', async () => {
       }
     ];
 
-    const rest = new REST().setToken(process.env.DISCORD_BOT_TOKEN);
-    await rest.put(
-      Routes.applicationCommands(client.user.id),
-      { body: commands }
-    );
-    console.log('✅ Slash commands registered successfully');
+    const rest = new REST({ version: '10' }).setToken(process.env.DISCORD_BOT_TOKEN);
+    const guildId = process.env.DISCORD_GUILD_ID;
+
+    if (guildId) {
+      await rest.put(
+        Routes.applicationGuildCommands(client.user.id, guildId),
+        { body: commands }
+      );
+      console.log('✅ Slash commands registered for guild ' + guildId + '. They should appear immediately.');
+    } else {
+      await rest.put(
+        Routes.applicationCommands(client.user.id),
+        { body: commands }
+      );
+      console.log('✅ Slash commands registered globally. Discord may take up to an hour to propagate them.');
+    }
   } catch (error) {
-    console.error('⚠️ Could not register slash commands:', error.message);
+    console.error('❌ Could not register slash commands:', error.message);
   }
+
 });
 
 client.on('interactionCreate', async (interaction) => {
@@ -63,7 +75,7 @@ client.on('interactionCreate', async (interaction) => {
         const node = dialogueTree.getNode(player.progress.currentNode);
         
         const embed = dialogueTree.createEmbed(node, player);
-        const buttons = dialogueTree.createButtons(node.choices, player, node.id);
+        const buttons = dialogueTree.createButtons(node, player);
         
         let thread;
         try {
@@ -202,8 +214,37 @@ client.on('interactionCreate', async (interaction) => {
     
     try {
       const player = playerManager.getOrCreatePlayer(userId, username);
-      const [nodeId, choiceIndexStr] = interaction.customId.split('_');
-      const choiceIndex = parseInt(choiceIndexStr);
+      
+      const rawCustomId = interaction.customId;
+      const separator = rawCustomId.includes(':') ? ':' : '_';
+      const customParts = rawCustomId.split(separator);
+      let nodeId = customParts[0];
+      let actionType = 'choice';
+      let indexPart = customParts[1];
+
+      if (separator === ':' && customParts.length >= 3) {
+        actionType = customParts[1];
+        indexPart = customParts[2];
+      }
+
+      if (typeof indexPart === 'undefined') {
+        await interaction.reply({
+          content: '? That action is no longer valid. Use `/start` to continue your session.',
+          ephemeral: true
+        });
+        return;
+      }
+
+      const choiceIndex = Number(indexPart);
+      if (Number.isNaN(choiceIndex)) {
+        await interaction.reply({
+          content: '? That action is no longer valid. Use `/start` to continue your session.',
+          ephemeral: true
+        });
+        return;
+      }
+      
+      actionType = (actionType || 'choice').toLowerCase();
       
       const currentNode = dialogueTree.getNode(player.progress.currentNode);
       
@@ -215,7 +256,15 @@ client.on('interactionCreate', async (interaction) => {
         return;
       }
 
-      if (currentNode.type === 'shop') {
+      if (actionType === 'item' && currentNode.type !== 'shop') {
+        await interaction.reply({
+          content: '? That action no longer applies here. Use `/start` to continue.',
+          ephemeral: true
+        });
+        return;
+      }
+
+      if (currentNode.type === 'shop' && actionType === 'item') {
         const shopResult = await dialogueTree.handleShop(player, currentNode, choiceIndex);
         
         if (shopResult && shopResult.error) {
@@ -226,8 +275,8 @@ client.on('interactionCreate', async (interaction) => {
         if (shopResult && shopResult.success) {
           await interaction.reply({ content: shopResult.message, ephemeral: true });
           
-          const embed = dialogueTree.createEmbed(currentNode, player);
-          const buttons = dialogueTree.createButtons(currentNode.choices, player, currentNode.id);
+          const embed = dialogueTree.createEmbed(currentNode, player, shopResult.message);
+          const buttons = dialogueTree.createButtons(currentNode, player);
           
           await interaction.message.edit({ embeds: [embed], components: buttons });
           return;
@@ -236,8 +285,9 @@ client.on('interactionCreate', async (interaction) => {
 
       const result = await dialogueTree.handleChoice(player, currentNode, choiceIndex);
       
-      if (result.error) {
-        await interaction.reply({ content: result.message, ephemeral: true });
+      if (!result || result.error) {
+        const errorMessage = result?.message || '? That option is no longer available. Use `/start` to resume.';
+        await interaction.reply({ content: errorMessage, ephemeral: true });
         return;
       }
 
@@ -257,7 +307,7 @@ client.on('interactionCreate', async (interaction) => {
         nextNode = dialogueTree.getNode(nextNodeId);
         
         const embed = dialogueTree.createEmbed(nextNode, player, skillMessage + (result.messages ? '\n\n' + result.messages : ''));
-        const buttons = dialogueTree.createButtons(nextNode.choices, player, nextNode.id);
+        const buttons = dialogueTree.createButtons(nextNode, player);
         
         await interaction.update({ embeds: [embed], components: buttons });
         return;
@@ -270,7 +320,7 @@ client.on('interactionCreate', async (interaction) => {
         const finalNode = dialogueTree.getNode(combatResult.nextNodeId);
         
         const embed = dialogueTree.createEmbed(finalNode, player, combatResult.message + (result.messages ? '\n\n' + result.messages : ''));
-        const buttons = dialogueTree.createButtons(finalNode.choices, player, finalNode.id);
+        const buttons = dialogueTree.createButtons(finalNode, player);
         
         await interaction.update({ embeds: [embed], components: buttons });
         return;
@@ -279,7 +329,7 @@ client.on('interactionCreate', async (interaction) => {
       playerManager.setProgress(player, result.nextNodeId);
       
       const embed = dialogueTree.createEmbed(nextNode, player, result.messages || '');
-      const buttons = dialogueTree.createButtons(nextNode.choices, player, nextNode.id);
+      const buttons = dialogueTree.createButtons(nextNode, player);
       
       await interaction.update({ embeds: [embed], components: buttons });
       
@@ -305,3 +355,8 @@ client.login(token).catch(error => {
   console.error('❌ Failed to login:', error.message);
   process.exit(1);
 });
+
+
+
+
+

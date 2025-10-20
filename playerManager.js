@@ -1,17 +1,23 @@
-const fs = require('fs');
-const path = require('path');
-
-const DATA_DIR = './gameData';
+const fs = require('node:fs');
+const path = require('node:path');
 
 class PlayerManager {
-  constructor() {
-    if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
+  constructor(options = {}) {
+    const configuredDir = options.dataDir || process.env.HELIOS_DATA_DIR;
+    this.dataDir = path.resolve(configuredDir || path.join(__dirname, 'gameData'));
+    this.ensureDataDir();
+  }
+
+  ensureDataDir() {
+    if (!fs.existsSync(this.dataDir)) {
+      fs.mkdirSync(this.dataDir, { recursive: true });
     }
   }
 
   getPlayerFilePath(userId) {
-    return path.join(DATA_DIR, `${userId}.json`);
+    const safeId = String(userId).replace(/[^0-9a-zA-Z_-]/g, '');
+    const fileName = safeId.length > 0 ? safeId : 'player';
+    return path.join(this.dataDir, `${fileName}.json`);
   }
 
   createNewPlayer(userId, username) {
@@ -57,6 +63,7 @@ class PlayerManager {
   }
 
   savePlayer(playerData) {
+    this.ensureDataDir();
     const filePath = this.getPlayerFilePath(playerData.userId);
     playerData.lastPlayed = new Date().toISOString();
     try {
@@ -102,17 +109,20 @@ class PlayerManager {
 
   addExperience(player, amount) {
     player.stats.experience += amount;
-    const xpNeeded = player.stats.level * 100;
-    if (player.stats.experience >= xpNeeded) {
-      player.stats.level++;
+    let levelsGained = 0;
+    let xpNeeded = player.stats.level * 100;
+
+    while (player.stats.experience >= xpNeeded) {
       player.stats.experience -= xpNeeded;
+      player.stats.level++;
       player.stats.maxHealth += 20;
       player.stats.health = player.stats.maxHealth;
-      this.savePlayer(player);
-      return true;
+      levelsGained++;
+      xpNeeded = player.stats.level * 100;
     }
+
     this.savePlayer(player);
-    return false;
+    return levelsGained;
   }
 
   modifyHealth(player, amount) {
@@ -134,4 +144,6 @@ class PlayerManager {
   }
 }
 
-module.exports = new PlayerManager();
+const defaultManager = new PlayerManager();
+module.exports = defaultManager;
+module.exports.PlayerManager = PlayerManager;

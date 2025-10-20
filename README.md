@@ -29,25 +29,25 @@ A text-based cyberpunk dystopian RPG bot for Discord, inspired by the atmosphere
    - Select permissions: `Send Messages`, `Read Messages/View Channels`, `Use Slash Commands`
 7. Copy the generated URL and use it to invite the bot to your Discord server
 
-### 2. Configure the Bot Token
+### 2. Configure Environment Variables
 
-1. In Replit, click the "Secrets" (lock icon) in the left sidebar
-2. Add a new secret:
-   - Key: `DISCORD_BOT_TOKEN`
-   - Value: Paste your bot token from step 1
-3. Click "Add Secret"
+1. Open the `.env` file in the project root.
+2. Set `DISCORD_BOT_TOKEN` to your bot token.
+3. *(Optional but recommended for development)* Add `DISCORD_GUILD_ID` with the server ID where you test the bot. Guild registration makes slash commands appear instantly; global registration can take up to an hour.
 
-### 3. Run the Bot
+### 3. Run the Bot Locally
 
-The bot will start automatically. Once running, you can interact with it in your Discord server!
+1. Install dependencies: `npm install`
+2. Start the bot: `npm start`
+3. Invite the bot to your server and run `/start` inside the guild you specified (or any guild once global commands propagate).
 
 ## Commands
 
-- `!start` or `!play` - Begin your journey or continue from where you left off
-- `!stats` - View your character stats and progression
-- `!inventory` or `!inv` - Check your items and augmentations
-- `!reset` - Start over from the beginning (deletes your save)
-- `!help` - Display the list of available commands
+- `/start` - Begin your journey or continue from where you left off
+- `/stats` - View your character stats and progression
+- `/inventory` - Check your items and augmentations
+- `/reset` - Start over from the beginning (deletes your save)
+- `/help` - Display the list of available commands
 
 ## Gameplay
 
